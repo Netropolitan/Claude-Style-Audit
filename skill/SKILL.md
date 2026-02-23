@@ -1,18 +1,18 @@
 ---
 name: style-audit
-description: CSS style audit against the project's design system. Spawns 5 agents — two auditors scan in parallel (buttons/hovers + CSS patterns), findings presented by severity for approval, fixes applied one-at-a-time with checkpoints, and independently verified.
+description: CSS style audit against the project's design system. Spawns 5 agents — two auditors scan in parallel (buttons/interactive states + CSS patterns), findings presented by severity for approval, fixes applied one-at-a-time with checkpoints, and independently verified.
 ---
 
 # CSS Style Audit Skill
 
-A 6-phase audit-and-fix workflow that scans a codebase's CSS files for design system violations, presents findings by severity, and optionally auto-fixes them with full checkpoint discipline. Two auditors scan in parallel (button/hover specialist + CSS pattern specialist), findings are grouped and presented for user approval, fixes are applied one-at-a-time with git checkpoints, and independently verified before proceeding.
+A 6-phase audit-and-fix workflow that scans a codebase's CSS files for design system violations, presents findings by severity, and optionally auto-fixes them with full checkpoint discipline. Two auditors scan in parallel (button/interactive state specialist + CSS pattern specialist), findings are grouped and presented for user approval, fixes are applied one-at-a-time with git checkpoints, and independently verified before proceeding.
 
 ## Roles
 
 | Role | @name | Responsibility |
 |------|-------|----------------|
 | **Team Lead** | `style-lead` | Orchestrates the 6-phase workflow, presents findings, handles user approvals, plans fixes |
-| **Button & Hover Auditor** | `hover-sentinel` | Scans all CSS for button color violations, hover inconsistencies, custom hover definitions that bypass globals |
+| **Button & Interactive Auditor** | `hover-sentinel` | Scans all CSS for button color violations, hover/focus/active inconsistencies, transition issues |
 | **CSS Pattern Auditor** | `pattern-scout` | Scans for hardcoded colors, spacing violations, typography drift, wrong border-radius, missing CSS variables |
 | **Fix Implementer** | `stylist` | Applies one CSS fix at a time with precision |
 | **Verifier** | `inspector` | Reads the CSS to verify the fix is correct, checks for regressions in surrounding rules |
@@ -20,14 +20,19 @@ A 6-phase audit-and-fix workflow that scans a codebase's CSS files for design sy
 ## Workflow
 
 ```
+Phase 0: Discover the Design System
+  Locate style guide, global CSS, design tokens
+  If no style guide exists → generate one from the CSS variables/utilities
+        |
+        v
 Phase 1: Checkpoint
   git tag + stash uncommitted work + create evidence dir
         |
         v
 Phase 2: Audit (parallel)
-  hover-sentinel scans buttons/hovers ──┐
-                                         ├──> findings collected
-  pattern-scout scans CSS patterns ──────┘
+  hover-sentinel scans buttons/interactive ──┐
+                                              ├──> findings collected
+  pattern-scout scans CSS patterns ───────────┘
         |
         v
 Phase 3: Report
@@ -73,18 +78,31 @@ If the user provides no arguments, audit the entire frontend source directory fo
 
 ### Phase 0: Discover the Design System
 
-Before auditing, the team lead must locate the project's source of truth. Search for these in the project:
+Before auditing, the team lead must locate (or create) the project's source of truth. Search for these in the project:
 
 1. **CSS Style Guide** — look for files like `docs/CSS_STYLE_GUIDE.md`, `docs/STYLE_GUIDE.md`, `STYLE_GUIDE.md`, `docs/design-system.md`, or similar markdown documentation describing the CSS rules.
 2. **Global CSS with design tokens** — look for the main CSS file containing `:root` variables (typically `src/index.css`, `src/styles/global.css`, `src/App.css`, or `styles/variables.css`). Identify the CSS variable definitions (colors, spacing, typography, border-radius) and any global button/card/form utility classes.
 3. **Component CSS files** — identify the CSS files to audit (typically `src/**/*.css`, `src/**/*.scss`, `src/**/*.module.css`).
 
-If no style guide document exists, the team lead should:
-- Read the global CSS file to extract the implicit design system (variables, utilities, patterns)
-- Use those as the source of truth for the audit
-- Note in the report that no formal style guide was found
+**If a style guide document already exists**, the team lead reads it and uses it as the source of truth.
 
-The team lead reads these source-of-truth files and includes their contents in each auditor's prompt.
+**If no style guide document exists**, the team lead must generate one:
+
+1. Read the global CSS file(s) thoroughly — all `:root` variables, utility classes, base element styles, and resets
+2. Extract and document the implicit design system:
+   - **Color tokens**: All CSS custom properties for colors, backgrounds, borders, text
+   - **Button system**: Any global button utility classes (`.btn-primary`, `.btn-danger`, etc.) and their hover/focus/active states
+   - **Typography scale**: Font families, sizes, weights, line heights, text color hierarchy
+   - **Spacing scale**: Spacing variables or the base unit used
+   - **Border radius tokens**: Standard radius values
+   - **Surface/card patterns**: Standard background, border, and hover patterns for card-like elements
+   - **Form input patterns**: Standard input backgrounds, borders, focus states
+   - **Transition standards**: Standard transition values and timing functions
+3. Write the generated style guide to `docs/STYLE_GUIDE.md` (or the project's docs directory)
+4. Commit the generated style guide: `git add docs/STYLE_GUIDE.md && git commit -m "docs: generate CSS style guide from design tokens"`
+5. Inform the user: "No CSS style guide was found. I generated one at `docs/STYLE_GUIDE.md` from your existing CSS variables and utility classes. Please review it after the audit — it documents your design system as-is and can be refined over time."
+
+The team lead reads the source-of-truth files and includes their contents in each auditor's prompt.
 
 ### Phase 1: Checkpoint
 
@@ -111,17 +129,17 @@ Create a team named `style-audit` with yourself as team lead (`style-lead`).
 
 Spawn **two agents in parallel** based on the user's focus setting:
 
-#### hover-sentinel (subagent_type: `general-purpose`) — Button & Hover Auditor
+#### hover-sentinel (subagent_type: `general-purpose`) — Button & Interactive Auditor
 
 Prompt must include:
-- The full **Button & Hover Audit Categories** section (all 4 categories below: 1-4)
-- The complete contents of the project's style guide document (from Phase 0)
+- The full **Button & Interactive Audit Categories** section (all 4 categories below: 1-4)
+- The complete contents of the project's style guide document (from Phase 0 — either found or generated)
 - The global button utility class definitions (from Phase 0)
 - The CSS variable definitions (from Phase 0)
 - The scope (directories/files to scan)
 - The severity threshold
 - The **Finding Format** specification
-- Instruction: "You are **hover-sentinel**, the Button & Hover Auditor. Systematically scan all CSS files in the scope for button color violations, hover state inconsistencies, focus/active state gaps, and transition issues. For each finding, use the structured finding format with IDs starting at BTN-001. Be thorough but precise — only report real issues where component CSS defines button colors or hover effects that should use global utilities."
+- Instruction: "You are **hover-sentinel**, the Button & Interactive Auditor. Systematically scan all CSS files in the scope for button color violations, hover/focus/active state inconsistencies, and transition issues. For each finding, use the structured finding format with IDs starting at BTN-001. Be thorough but precise — only report real issues where component CSS defines button colors or interactive state effects that should use global utilities."
 - Instruction: "Save your findings to `style-audit-evidence/button-findings.json` as a JSON array of finding objects."
 - Instruction: "When done, send a message to the team lead (`style-lead`) with a summary: total findings count by severity."
 - Instruction: "Read files before reporting issues. Do not guess based on file names alone."
@@ -132,7 +150,7 @@ Prompt must include:
 
 Prompt must include:
 - The full **CSS Pattern Audit Categories** section (all 6 categories below: 5-10)
-- The complete contents of the project's style guide document (from Phase 0)
+- The complete contents of the project's style guide document (from Phase 0 — either found or generated)
 - The CSS variable definitions (from Phase 0)
 - The scope (directories/files to scan)
 - The severity threshold
@@ -142,7 +160,7 @@ Prompt must include:
 - Instruction: "When done, send a message to the team lead (`style-lead`) with a summary: total findings count by severity."
 - Instruction: "Read files before reporting issues. Do not guess based on file names alone."
 - Instruction: "EXCLUDE the global CSS file (the source of truth) from findings — it defines the standards, it is not a violation."
-- Instruction: "Be aware that some hardcoded `rgba()` values may be intentional design patterns in the project (e.g., surface transparency values). Cross-reference with the style guide before flagging these."
+- Instruction: "Be aware that some hardcoded `rgba()` values may be intentional patterns in the project's design system (e.g., surface transparency values). Cross-reference with the style guide before flagging these."
 - Instruction: "For each finding, include the actual CSS rule as `evidence` and what the CSS should look like per the style guide as `expected`."
 
 If focus is `buttons`, only spawn hover-sentinel. If focus is `colors` or `spacing`, only spawn pattern-scout. If focus is `all`, spawn both in parallel.
@@ -162,12 +180,12 @@ Compile all findings from both auditors into a single report:
 ## CSS Style Audit Report
 
 ### Critical (X findings)
-- **BTN-003**: Button has no hover state — src/components/Tasks.css:142
+- **BTN-003**: Interactive element missing hover/focus state — src/components/Widget.css:142
 - ...
 
 ### High (X findings)
-- **BTN-001**: Component defines custom button colors bypassing global utilities — src/components/Receipts.css:89
-- **CSS-004**: Hardcoded hex color instead of CSS variable — src/components/Reports.css:55
+- **BTN-001**: Component defines custom button colors bypassing global utilities — src/components/Form.css:89
+- **CSS-004**: Hardcoded hex color instead of CSS variable — src/components/Card.css:55
 - ...
 
 ### Medium (X findings)
@@ -180,7 +198,7 @@ Compile all findings from both auditors into a single report:
 ...
 
 ---
-Total: X findings (X button/hover, X CSS pattern)
+Total: X findings (X button/interactive, X CSS pattern)
 ```
 
 5. Ask the user what to fix using AskUserQuestion:
@@ -268,7 +286,7 @@ Generate and present the final report:
 
 ### Executive Summary
 - **Scanned**: X CSS files across Y directories
-- **Total findings**: X (X button/hover, X CSS pattern)
+- **Total findings**: X (X button/interactive, X CSS pattern)
 - **Fixed**: X
 - **Deferred**: X (failed verification)
 - **Skipped**: X (user chose not to fix)
@@ -276,7 +294,7 @@ Generate and present the final report:
 ### Fixed
 | ID | Severity | Category | Description | File | Commit |
 |----|----------|----------|-------------|------|--------|
-| BTN-001 | High | Button Color Violations | Replaced custom hover colors with global utility vars | Components.css | abc1234 |
+| BTN-001 | High | Button Color Violations | Replaced custom colors with global utility vars | Components.css | abc1234 |
 | ... | ... | ... | ... | ... | ... |
 
 ### Deferred (Failed Verification)
@@ -303,7 +321,7 @@ Clean up:
 - Remind the user if changes were stashed in Phase 1: "Your uncommitted changes were stashed before the audit. Run `git stash pop` to restore them."
 - Remind the user: "A checkpoint tag was created at `style-audit/checkpoint-...`. To fully roll back all fixes: `git reset --hard style-audit/checkpoint-...`"
 
-## Button & Hover Audit Categories (hover-sentinel)
+## Button & Interactive Audit Categories (hover-sentinel)
 
 hover-sentinel checks categories 1-4:
 
@@ -370,8 +388,8 @@ pattern-scout checks categories 5-10:
 
 ## Severity Definitions
 
-- **Critical**: A button or interactive element has NO hover/focus state, or has a hover color that clashes visually (wrong color family entirely — e.g., green hover on a red danger button)
-- **High**: Component defines its own button colors bypassing global utilities. Or hover state uses wrong colors from the documented values.
+- **Critical**: A button or interactive element has NO hover/focus state, or has colors that clash across states (wrong color family entirely — e.g., a success-colored hover on a danger button)
+- **High**: Component defines its own button colors bypassing global utilities. Or interactive state uses wrong colors from the documented values.
 - **Medium**: Hardcoded color that should be a variable. Typography off-hierarchy. Non-standard spacing.
 - **Low**: Minor inconsistency — border-radius off by a few pixels, transition value slightly different, etc.
 - **Info**: Style guide best practice not followed, but visually acceptable.
@@ -419,10 +437,10 @@ Each finding must follow this structure:
 Run a full CSS style audit of this project
 ```
 
-### Button/hover audit only
+### Button/interactive audit only
 ```
 /style-audit
-Audit only button and hover styles
+Audit only button and interactive state styles
 Focus: buttons
 ```
 
@@ -450,12 +468,13 @@ Scope: src/components/
 ## When to Use This Skill
 
 Use `/style-audit` when:
-- Button hover colors look inconsistent across the app
+- CSS styles look inconsistent across the app
 - New components have been added and might not follow the design system
 - Periodic CSS hygiene check
 - After a major feature addition with new CSS files
-- User asks for "style check", "CSS audit", "button audit", "hover fix", "design system check"
+- User asks for "style check", "CSS audit", "design system check", "fix CSS inconsistencies"
 - Preparing for a UI polish pass
+- Starting on a project that has CSS variables but no documented style guide
 
 Do NOT use when:
 - The user wants a single, specific CSS fix they already know about (just fix it directly)

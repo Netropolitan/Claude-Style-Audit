@@ -1,22 +1,27 @@
 # /style-audit — CSS Design System Audit for Claude Code
 
-A Claude Code skill that audits your CSS files against your project's design system and style guide. Spawns 5 specialized agents across 6 phases: two auditors scan in parallel (buttons/hovers + CSS patterns), findings are presented by severity for your approval, fixes are applied one-at-a-time with git checkpoints, and independently verified.
+A Claude Code skill that audits your CSS files against your project's design system and style guide. Spawns 5 specialized agents across 6 phases: two auditors scan in parallel (buttons/interactive states + CSS patterns), findings are presented by severity for your approval, fixes are applied one-at-a-time with git checkpoints, and independently verified.
 
 ## The Problem
 
-Design systems drift. Components accumulate custom button colors, hardcoded hex values, inconsistent hover states, and ad-hoc spacing that diverge from the global design tokens. Manual CSS reviews are tedious and miss subtle specificity conflicts. The most common violation — inconsistent button hover colors — is nearly invisible in code review but immediately obvious to users.
+Design systems drift. As a project grows, components quietly accumulate their own hardcoded colors, custom spacing values, one-off border radii, and ad-hoc button styles that diverge from the global design tokens. These inconsistencies are subtle in code review but compound into a UI that feels unpolished — slightly different shades, mismatched hover behaviors, spacing that's 14px here and 16px there.
+
+Manual CSS reviews across dozens of files are tedious, easy to miss things in, and rarely happen. This skill automates the entire process.
 
 ## How It Works
 
 ```
+Phase 0: Discover (or generate) the design system reference
+        |
+        v
 Phase 1: Checkpoint
   git tag + stash uncommitted work + create evidence dir
         |
         v
 Phase 2: Audit (parallel)
-  hover-sentinel scans buttons/hovers ----+
-                                           +--> findings collected
-  pattern-scout scans CSS patterns -------+
+  hover-sentinel scans buttons/interactive ----+
+                                                +--> findings collected
+  pattern-scout scans CSS patterns ------------+
         |
         v
 Phase 3: Report
@@ -51,21 +56,21 @@ Five agents drive the process:
 | Agent | @name | What They Do |
 |-------|-------|--------------|
 | **Team Lead** | `style-lead` | Orchestrates the workflow, presents findings, handles approvals, plans fixes |
-| **Button & Hover Auditor** | `hover-sentinel` | Scans for button color violations, hover inconsistencies, focus/active gaps |
-| **CSS Pattern Auditor** | `pattern-scout` | Scans for hardcoded colors, spacing violations, typography drift |
+| **Button & Interactive Auditor** | `hover-sentinel` | Scans for button color violations, inconsistent hover/focus/active states, transition issues |
+| **CSS Pattern Auditor** | `pattern-scout` | Scans for hardcoded colors, spacing violations, typography drift, non-standard radii |
 | **Fix Implementer** | `stylist` | Applies one CSS fix at a time with precision |
 | **Verifier** | `inspector` | Reads CSS to verify fixes are correct, checks for regressions |
 
 ## What It Audits
 
-### Button & Hover Categories (hover-sentinel)
+### Button & Interactive State Categories (hover-sentinel)
 
 | Category | Examples |
 |----------|----------|
 | Button Color Violations | Components defining own button colors instead of using global utilities |
-| Hover State Inconsistencies | Custom `:hover` rules that bypass global system, wrong colors, transforms on buttons |
-| Focus & Active State Gaps | Missing `:focus-visible`, `outline: none` without replacement |
-| Interactive Element Transitions | Missing transitions, `transition: all`, non-standard values |
+| Hover State Inconsistencies | Custom `:hover` rules that bypass global system, mismatched colors, non-standard effects |
+| Focus & Active State Gaps | Missing `:focus-visible`, `outline: none` without replacement, missing `:active` states |
+| Interactive Element Transitions | Missing transitions, `transition: all`, non-standard timing values |
 
 ### CSS Pattern Categories (pattern-scout)
 
@@ -73,34 +78,32 @@ Five agents drive the process:
 |----------|----------|
 | Hardcoded Colors | Hex codes, `rgb()`, `rgba()` used instead of CSS variables |
 | Typography Violations | Wrong text color hierarchy, non-standard font sizes/weights |
-| Spacing Violations | Arbitrary pixel values instead of spacing variables |
-| Border Radius Inconsistencies | Custom values instead of design token radius |
+| Spacing Violations | Arbitrary pixel values instead of spacing variables or scale |
+| Border Radius Inconsistencies | Custom values instead of design token radii |
 | Surface & Card Patterns | Non-standard card backgrounds, borders, hover states |
 | Form Input Consistency | Inputs with non-standard focus states, backgrounds, borders |
 
-## Adapting to Your Design System
+## Design System Discovery
 
-This skill is designed to work with **any CSS design system**. The auditor agents need a **source of truth** to compare against. The team lead reads these from your project and includes them in each auditor's prompt:
+This skill works with **any CSS design system**. It needs a **source of truth** to compare against:
 
 1. **A CSS style guide** — a markdown document describing your design rules, button system, color hierarchy, etc.
 2. **Global utility classes** — the actual CSS definitions of your button/card/form utilities
 3. **CSS variable definitions** — your `:root` design tokens (colors, spacing, typography, radius, etc.)
 
-### Setup for Your Project
+### If your project already has a style guide
 
-To get the most out of this skill, ensure your project has:
+The team lead auto-detects it (looks for `docs/CSS_STYLE_GUIDE.md`, `STYLE_GUIDE.md`, `docs/design-system.md`, etc.) and uses it as the reference.
 
-1. **A style guide document** — e.g., `docs/CSS_STYLE_GUIDE.md` or similar. This is the rules document that auditors check against.
-2. **Global CSS with design tokens** — e.g., `src/index.css` with `:root` variables and utility classes.
-3. **Component CSS files** — the files being audited for drift.
+### If your project doesn't have a style guide
 
-The skill will prompt for the locations of these files if it can't auto-detect them.
+The team lead reads your global CSS file (`:root` variables, utility classes, base styles), **generates a `docs/STYLE_GUIDE.md`** documenting the implicit design system it finds, and uses that as the reference for the audit. Your project gets a lasting design system document as a bonus artifact.
 
 ## Prerequisites
 
 - **Claude Code** with [Agent Teams](https://docs.anthropic.com/en/docs/claude-code) enabled
 - A git repository (the skill creates checkpoint tags for safe rollback)
-- A CSS-based frontend project with a design system / style guide
+- A CSS-based frontend project with design tokens (`:root` variables, utility classes, or similar)
 
 ## Installation
 
@@ -158,11 +161,11 @@ Invoke with `/style-audit` and optionally specify scope, focus, fix mode, and se
 Run a full CSS style audit of this project
 ```
 
-### Button and hover audit only
+### Button and interactive state audit only
 
 ```
 /style-audit
-Audit only button and hover styles
+Audit only button and interactive state styles
 Focus: buttons
 ```
 
@@ -200,10 +203,10 @@ Scope: src/components/
 
 ## How the Agents Work
 
-### hover-sentinel (Button & Hover Auditor)
+### hover-sentinel (Button & Interactive Auditor)
 - Scans all CSS files for button-related selectors with color properties
-- Detects custom hover definitions that bypass global utility classes
-- Flags `transform`, `scale`, or `box-shadow` on button hovers
+- Detects custom hover/focus/active definitions that bypass global utility classes
+- Flags non-standard interactive effects (transforms, shadows on buttons if style guide forbids them)
 - Identifies missing `:focus-visible` and `:active` states
 - Reports missing or non-standard transitions on interactive elements
 
@@ -247,7 +250,7 @@ The skill saves all evidence to `style-audit-evidence/` in your project root:
 | File | Contents |
 |------|----------|
 | `checkpoint.json` | Starting state (tag, branch, commit, stash status) |
-| `button-findings.json` | Raw button/hover findings from hover-sentinel |
+| `button-findings.json` | Raw button/interactive findings from hover-sentinel |
 | `pattern-findings.json` | Raw CSS pattern findings from pattern-scout |
 | `audit-report.json` | Compiled report sorted by severity |
 | `fix-plan.json` | Approved fix plan grouped by file |
@@ -257,11 +260,11 @@ The skill saves all evidence to `style-audit-evidence/` in your project root:
 
 | Level | Meaning | Example |
 |-------|---------|---------|
-| **Critical** | Interactive element has no hover/focus state, or hover color clashes (wrong color family) | Green hover on a red danger button |
-| **High** | Component defines own button colors bypassing global utilities | Custom `.my-btn-success` with hardcoded hover |
+| **Critical** | Interactive element has no hover/focus state, or colors clash across states | A danger button with a success-colored hover |
+| **High** | Component defines own button/interactive colors bypassing global utilities | Custom `.my-btn-primary` with hardcoded colors |
 | **Medium** | Hardcoded color that should be a variable, typography off-hierarchy | `color: #60a5fa` instead of `var(--color-accent)` |
-| **Low** | Minor inconsistency in radius, transition values | `border-radius: 8px` when system uses `6px` |
-| **Info** | Best practice not followed but visually acceptable | Missing transition on a secondary element |
+| **Low** | Minor inconsistency in radius, transition values, spacing | `border-radius: 8px` when system uses `6px` |
+| **Info** | Best practice not followed but visually acceptable | Missing transition on a low-priority element |
 
 ## Troubleshooting
 
@@ -270,7 +273,7 @@ The skill saves all evidence to `style-audit-evidence/` in your project root:
 | Skill not found when typing `/style-audit` | Ensure `SKILL.md` is at `~/.claude/skills/style-audit/SKILL.md` and restart Claude Code |
 | "Agent Teams not enabled" error | Add `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: "1"` to `~/.claude/settings.json` and restart |
 | Too many findings | Narrow scope (`Scope: src/components/`) or raise threshold (`Severity threshold: high`) |
-| Auditors don't know my design system | Ensure you have a style guide doc and CSS variables file; the team lead will prompt for locations |
+| Auditors don't know my design system | Ensure you have a style guide doc or CSS variables file; the team lead will generate a style guide if none exists |
 | Fix failed verification | Automatically deferred — check final report for details |
 | Want to undo all changes | Run `git reset --hard style-audit/checkpoint-...` (tag shown in the report) |
 
